@@ -789,33 +789,6 @@ ponder.on("JBMultiTerminal:Pay", async ({ event, context }) => {
 
     const { suckerGroupId, isRevnet, isHomerun, isSticky } = updatedProject;
 
-    // will update project trending score (uses raw SQL, updates project in DB)
-    await handleTrendingPayment(event.block.timestamp, context);
-
-    // Re-fetch ONLY to get trending values that handleTrendingPayment updated
-    const projectAfterTrending = await context.db.find(project, {
-      projectId,
-      chainId,
-      version,
-    });
-
-    // Merge: use updatedProject for our changes (balance, volume, etc.)
-    // but copy trending fields from re-fetch
-    const projectForMoment = {
-      ...updatedProject,
-      trendingScore: projectAfterTrending?.trendingScore ?? updatedProject.trendingScore,
-      trendingVolume: projectAfterTrending?.trendingVolume ?? updatedProject.trendingVolume,
-      trendingPaymentsCount: projectAfterTrending?.trendingPaymentsCount ?? updatedProject.trendingPaymentsCount,
-    };
-
-    await onProjectStatsUpdated({
-      projectId,
-      version,
-      event,
-      context,
-      _project: projectForMoment,
-    });
-
     // insert/update payer participant
     const _participant = await context.db
       .insert(participant)
@@ -880,6 +853,35 @@ ponder.on("JBMultiTerminal:Pay", async ({ event, context }) => {
       projectId,
       suckerGroupId,
       version,
+    });
+
+    // will update project trending score (uses raw SQL, updates project in DB).
+    // Must run AFTER the payEvent insert above: trending is derived from payEvent rows,
+    // so running it earlier would leave this payment out of the window.
+    await handleTrendingPayment(event.block.timestamp, context);
+
+    // Re-fetch ONLY to get trending values that handleTrendingPayment updated
+    const projectAfterTrending = await context.db.find(project, {
+      projectId,
+      chainId,
+      version,
+    });
+
+    // Merge: use updatedProject for our changes (balance, volume, etc.)
+    // but copy trending fields from re-fetch
+    const projectForMoment = {
+      ...updatedProject,
+      trendingScore: projectAfterTrending?.trendingScore ?? updatedProject.trendingScore,
+      trendingVolume: projectAfterTrending?.trendingVolume ?? updatedProject.trendingVolume,
+      trendingPaymentsCount: projectAfterTrending?.trendingPaymentsCount ?? updatedProject.trendingPaymentsCount,
+    };
+
+    await onProjectStatsUpdated({
+      projectId,
+      version,
+      event,
+      context,
+      _project: projectForMoment,
     });
 
     // beneficiary participant/wallet will be handled on token mint

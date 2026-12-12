@@ -1,4 +1,4 @@
-import { gt, gte, or } from "ponder";
+import { eq, gt, gte, or } from "ponder";
 import { Context } from "ponder:registry";
 import { payEvent, project } from "ponder:schema";
 
@@ -27,12 +27,16 @@ export async function handleTrendingPayment(
         trendingPaymentsCount: 0,
         trendingScore: BigInt(0),
         trendingVolume: BigInt(0),
+        trendingVolumeUsd: BigInt(0),
+        createdWithinTrendingWindow: false,
       })
       .where(
         or(
           gt(project.trendingPaymentsCount, 0),
           gt(project.trendingScore, BigInt(0)),
-          gt(project.trendingVolume, BigInt(0))
+          gt(project.trendingVolume, BigInt(0)),
+          gt(project.trendingVolumeUsd, BigInt(0)),
+          eq(project.createdWithinTrendingWindow, true)
         )
       );
 
@@ -102,12 +106,15 @@ export async function handleTrendingPayment(
       trendingVolumeUsd,
       ...keys
     } of Object.values(updates)) {
-      await context.db.update(project, keys).set(({ createdAt, currency }) => {
-        // TODO we should use USD values to normalize score regardless of project currency, but must coordinate with legacy subgraph for consistent scoring
-        // if currency is not native, ignore ETH-denominated trendingVolume but use 1 so that trendingPaymentsCount can still factor into non-zero score
-        // TODO must convert pricing before we can factor in non-native trendingVolume
+      await context.db.update(project, keys).set(({ createdAt }) => {
+        // Score on USD volume: each payment's amountUsd is priced from the token it was
+        // actually paid in, so volume is comparable across tokens and decimals. The
+        // project's own `currency` is NOT used: it is only the last accounting context
+        // set, and a project may be paid in other tokens.
+        // Payments in a token we can't price have amountUsd 0. Floor at 1 so
+        // trendingPaymentsCount still yields a non-zero score.
         const trendingScoreVolume =
-          currency !== BigInt(61166) ? BigInt(1) : trendingVolume;
+          trendingVolumeUsd > BigInt(0) ? trendingVolumeUsd : BigInt(1);
 
         // calculate trendingScore
         const trendingScore =
