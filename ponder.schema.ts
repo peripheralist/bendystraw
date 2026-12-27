@@ -1212,6 +1212,8 @@ export const payEvent = onchainTable("pay_event", (t) => ({
   memo: t.text(),
   feeFromProject: t.integer(), // Int # Indicates payment is a fee from project with this ID
   newlyIssuedTokenCount: t.bigint().notNull(),
+  // Who posted, when Croptop made this pay: its Mint caller. The transaction sender can be a relayer.
+  poster: t.hex(),
 }));
 
 export const payEventRelations = relations(payEvent, ({ one }) => ({
