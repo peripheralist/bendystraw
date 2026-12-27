@@ -179,7 +179,8 @@ const API_ROUTES = [
 // Any site may query from the browser; requests are rate limited per client IP
 // (see rateLimitMiddleware). TRUSTED_ORIGINS get a higher limit.
 for (const route of API_ROUTES) {
-  app.use(route, cors({ origin: "*" }));
+  // Browsers hide Retry-After from page code unless it is named here.
+  app.use(route, cors({ origin: "*", exposeHeaders: ["Retry-After"] }));
 }
 
 for (const route of ["/schema", ...API_ROUTES]) {
